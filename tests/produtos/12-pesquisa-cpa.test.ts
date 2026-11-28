@@ -104,7 +104,7 @@ describe("/surveys — Pesquisa institucional CPA (beta)", () => {
     prismaMock.pesquisa.findUnique
       .mockResolvedValueOnce(pesquisa("RASCUNHO", { cursos: ["DSM"] }))
       .mockResolvedValueOnce(pesquisa("ABERTA", { cursos: ["DSM"] }));
-    prismaMock.pesquisa.update.mockResolvedValue({ id: "pesq_1" });
+    prismaMock.pesquisa.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.usuario.findMany
       .mockResolvedValueOnce([
         { id: "a1", cursoNome: "DSM", curso: null },
@@ -122,7 +122,7 @@ describe("/surveys — Pesquisa institucional CPA (beta)", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(prismaMock.pesquisa.update.mock.calls[0][0].data.abertaEm).toBeInstanceOf(Date);
+    expect(prismaMock.pesquisa.updateMany.mock.calls[0][0].data.abertaEm).toBeInstanceOf(Date);
     expect(prismaMock.usuario.findMany.mock.calls[1][0].where.id.in).toEqual(["a1", "a3"]);
   });
 

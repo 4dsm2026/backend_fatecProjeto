@@ -25,6 +25,7 @@ describe("Matrícula — situação acadêmica", () => {
     expect(situacaoNormalizada("TRANCADA (2026-1)")).toBe(SITUACAO.TRANCADA);
     expect(situacaoNormalizada("cancelada")).toBe(SITUACAO.CANCELADA);
     expect(situacaoAposDeferir("TRANCAMENTO")).toBe("Trancada");
+    expect(situacaoAposDeferir("DESTRANCAMENTO")).toBe("Regular");
     expect(situacaoAposDeferir("CANCELAMENTO")).toBe("Cancelada");
   });
 
@@ -56,6 +57,13 @@ describe("Matrícula — o que bloqueia e o que só avisa", () => {
     const r = avaliarPedido("CANCELAMENTO", { situacaoAcademica: "Trancada" }, 2);
     expect(r.bloqueio).toBeNull();
     expect(r.alertas).toEqual(["A matrícula está trancada no momento."]);
+  });
+
+  it("destrancamento exige matrícula trancada e é bloqueado se regular ou cancelada", () => {
+    expect(avaliarPedido("DESTRANCAMENTO", { situacaoAcademica: null }, 0).bloqueio).toMatch(/Somente matrículas trancadas/);
+    expect(avaliarPedido("DESTRANCAMENTO", { situacaoAcademica: "Regular" }, 1).bloqueio).toMatch(/Somente matrículas trancadas/);
+    expect(avaliarPedido("DESTRANCAMENTO", { situacaoAcademica: "Cancelada" }, 1).bloqueio).toMatch(/já está cancelada/);
+    expect(avaliarPedido("DESTRANCAMENTO", { situacaoAcademica: "Trancada" }, 1)).toEqual({ bloqueio: null, alertas: [] });
   });
 });
 
