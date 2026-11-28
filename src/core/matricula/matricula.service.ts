@@ -23,6 +23,7 @@ import {
 import type { Motivo, StatusSolicitacao, TipoSolicitacao } from "./matricula.rules";
 
 type Ctx = PrismaClient;
+type TxCtx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
 const NAO_ENCONTRADA = "Solicitação não encontrada";
 const CURSO_NAO_INFORMADO = "Curso não informado";
@@ -67,7 +68,7 @@ const INCLUDE_DETALHE = {
   },
 };
 
-async function trancamentosDeferidos(prisma: Ctx, usuarioId: string): Promise<number> {
+async function trancamentosDeferidos(prisma: Ctx | TxCtx, usuarioId: string): Promise<number> {
   return prisma.solicitacaoMatricula.count({ where: { usuarioId, tipo: "TRANCAMENTO", status: "DEFERIDO" } });
 }
 
@@ -94,7 +95,7 @@ async function notificar(prisma: Ctx, alvos: string[], s: { id: string; status: 
 }
 
 /** Situação do aluno para a tela "Matrícula": o que pode pedir agora e por quê. */
-export async function situacaoDoAluno(prisma: Ctx, viewer: Viewer) {
+export async function situacaoDoAluno(prisma: Ctx | TxCtx, viewer: Viewer) {
   const [aluno, deferidos, aberta] = await Promise.all([
     prisma.usuario.findUnique({ where: { id: viewer.id }, select: ALUNO_SELECT }),
     trancamentosDeferidos(prisma, viewer.id),
@@ -104,6 +105,7 @@ export async function situacaoDoAluno(prisma: Ctx, viewer: Viewer) {
     }),
   ]);
   const trancar = avaliarPedido("TRANCAMENTO", aluno ?? {}, deferidos);
+  const destrancar = avaliarPedido("DESTRANCAMENTO", aluno ?? {}, deferidos);
   const cancelar = avaliarPedido("CANCELAMENTO", aluno ?? {}, deferidos);
   const motivoAberta = aberta ? "Você já tem um pedido em andamento." : null;
 
@@ -115,31 +117,41 @@ export async function situacaoDoAluno(prisma: Ctx, viewer: Viewer) {
     trancamentosDeferidos: deferidos,
     pedidoEmAndamento: aberta,
     podeTrancar: !aberta && !trancar.bloqueio,
+    podeDestrancar: !aberta && !destrancar.bloqueio,
     podeCancelar: !aberta && !cancelar.bloqueio,
     bloqueioTrancamento: motivoAberta ?? trancar.bloqueio,
+    bloqueioDestrancamento: motivoAberta ?? destrancar.bloqueio,
     bloqueioCancelamento: motivoAberta ?? cancelar.bloqueio,
     avisosTrancamento: trancar.alertas,
   };
 }
 
 export async function createSolicitacao(prisma: Ctx, data: SolicitacaoCreateInput, viewer: Viewer) {
-  if (viewer.role !== "USUARIO") throw new ApiError("forbidden", "Somente o próprio aluno pede trancamento ou cancelamento");
+  if (viewer.role !== "USUARIO") throw new ApiError("forbidden", "Somente o próprio aluno pede trancamento, destrancamento ou cancelamento");
 
-  const situacao = await situacaoDoAluno(prisma, viewer);
-  const bloqueio = data.tipo === "TRANCAMENTO" ? situacao.bloqueioTrancamento : situacao.bloqueioCancelamento;
-  if (bloqueio) throw new ApiError("conflict", "Pedido não permitido", bloqueio);
+  const criado = await prisma.$transaction(async (tx) => {
+    if (typeof (tx as { $queryRaw?: unknown }).$queryRaw === "function") {
+      await tx.$queryRaw`SELECT id FROM usuarios WHERE id = ${viewer.id} FOR UPDATE`;
+    }
 
-  const criado = await prisma.solicitacaoMatricula.create({
-    data: {
-      usuarioId: viewer.id,
-      tipo: data.tipo,
-      semestre: data.semestre ?? situacao.semestreLetivo,
-      motivo: data.motivo,
-      justificativa: data.justificativa?.trim() || null,
-      curso: situacao.curso ?? CURSO_NAO_INFORMADO,
-      historico: { create: { de: null, para: "SOLICITADO", autorId: viewer.id, comentario: "Pedido enviado pelo aluno" } },
-    },
-    select: { id: true },
+    const situacao = await situacaoDoAluno(tx, viewer);
+    let bloqueio: string | null = situacao.bloqueioCancelamento;
+    if (data.tipo === "TRANCAMENTO") bloqueio = situacao.bloqueioTrancamento;
+    else if (data.tipo === "DESTRANCAMENTO") bloqueio = situacao.bloqueioDestrancamento;
+    if (bloqueio) throw new ApiError("conflict", "Pedido não permitido", bloqueio);
+
+    return tx.solicitacaoMatricula.create({
+      data: {
+        usuarioId: viewer.id,
+        tipo: data.tipo,
+        semestre: data.semestre ?? situacao.semestreLetivo,
+        motivo: data.motivo,
+        justificativa: data.justificativa?.trim() || null,
+        curso: situacao.curso ?? CURSO_NAO_INFORMADO,
+        historico: { create: { de: null, para: "SOLICITADO", autorId: viewer.id, comentario: "Pedido enviado pelo aluno" } },
+      },
+      select: { id: true },
+    });
   });
 
   const s = await carregar(prisma, criado.id, viewer);
@@ -201,14 +213,17 @@ export async function responderPendencia(prisma: Ctx, id: string, justificativa:
   if (!canRespond({ status: atual.status as StatusSolicitacao, ownerId: atual.usuarioId }, viewer)) {
     throw new ApiError("conflict", "Nada a responder", "Só é possível responder quando a Secretaria pede uma correção.");
   }
-  await prisma.solicitacaoMatricula.update({
-    where: { id },
-    data: {
-      justificativa,
-      status: "EM_ANALISE",
-      historico: { create: { de: "PENDENTE_ALUNO", para: "EM_ANALISE", autorId: viewer.id, comentario: justificativa } },
-    },
-    select: { id: true },
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.solicitacaoMatricula.updateMany({
+      where: { id, status: "PENDENTE_ALUNO" },
+      data: { justificativa, status: "EM_ANALISE" },
+    });
+    if (updated.count !== 1) {
+      throw new ApiError("conflict", "Nada a responder", "O status desta solicitação foi alterado simultaneamente.");
+    }
+    await tx.solicitacaoMatriculaHistorico.create({
+      data: { solicitacaoId: id, de: "PENDENTE_ALUNO", para: "EM_ANALISE", autorId: viewer.id, comentario: justificativa },
+    });
   });
   const s = await carregar(prisma, id, viewer);
   await notificar(prisma, await alvosDaSecretaria(prisma), s, `${s.usuario?.nome ?? "Aluno"} respondeu à pendência do pedido de ${TIPO_LEGIVEL[s.tipo as TipoSolicitacao].toLowerCase()}.`);
@@ -233,26 +248,33 @@ export async function transitionSolicitacao(
   if (staff && requiresComment(para) && !data.comentario) {
     throw new ApiError("bad-request", "Dados inválidos", undefined, [{ field: "comentario", message: "Explique ao aluno o motivo" }]);
   }
-  // Na hora de deferir, confere de novo o que bloqueia (o cadastro pode ter mudado).
-  if (para === "DEFERIDO") {
-    const outrosDeferidos = await trancamentosDeferidos(prisma, atual.usuarioId);
-    const { bloqueio } = avaliarPedido(tipo, atual.usuario ?? {}, outrosDeferidos);
-    if (bloqueio) throw new ApiError("conflict", "Não é possível deferir", bloqueio);
-  }
 
   const agora = new Date();
   const decisao = para === "DEFERIDO" || para === "INDEFERIDO";
   await prisma.$transaction(async (tx) => {
-    await tx.solicitacaoMatricula.update({
-      where: { id },
+    // Na hora de deferir, confere de novo o que bloqueia dentro da transação (o cadastro pode ter mudado).
+    if (para === "DEFERIDO") {
+      const outrosDeferidos = await trancamentosDeferidos(tx, atual.usuarioId);
+      const { bloqueio } = avaliarPedido(tipo, atual.usuario ?? {}, outrosDeferidos);
+      if (bloqueio) throw new ApiError("conflict", "Não é possível deferir", bloqueio);
+    }
+
+    const updated = await tx.solicitacaoMatricula.updateMany({
+      where: { id, status: de },
       data: {
         status: para,
         ...(staff && data.comentario ? { orientacaoFatec: data.comentario } : {}),
         ...(decisao ? { decididoEm: agora, decididoPorId: viewer.id } : {}),
-        historico: { create: { de, para, autorId: viewer.id, comentario: data.comentario ?? null } },
       },
-      select: { id: true },
     });
+    if (updated.count !== 1) {
+      throw new ApiError("conflict", "Mudança não permitida", "O status desta solicitação foi alterado simultaneamente.");
+    }
+
+    await tx.solicitacaoMatriculaHistorico.create({
+      data: { solicitacaoId: id, de, para, autorId: viewer.id, comentario: data.comentario ?? null },
+    });
+
     if (para === "DEFERIDO") {
       await tx.usuario.update({
         where: { id: atual.usuarioId },
@@ -309,17 +331,23 @@ export async function resumoSolicitacoes(prisma: Ctx, query: { semestre?: string
     semestre,
     emAberto: Object.fromEntries(abertos.map((g) => [g.status, g._count._all])),
     totalEmAberto: abertos.reduce((s, g) => s + g._count._all, 0),
-    deferidos: { TRANCAMENTO: contar("TRANCAMENTO"), CANCELAMENTO: contar("CANCELAMENTO") },
+    deferidos: {
+      TRANCAMENTO: contar("TRANCAMENTO"),
+      DESTRANCAMENTO: contar("DESTRANCAMENTO"),
+      CANCELAMENTO: contar("CANCELAMENTO"),
+    },
     porMotivo: MOTIVOS.map((motivo) => ({
       motivo,
       rotulo: MOTIVO_LEGIVEL[motivo],
       TRANCAMENTO: porMotivo.find((g) => g.motivo === motivo && g.tipo === "TRANCAMENTO")?._count._all ?? 0,
+      DESTRANCAMENTO: porMotivo.find((g) => g.motivo === motivo && g.tipo === "DESTRANCAMENTO")?._count._all ?? 0,
       CANCELAMENTO: porMotivo.find((g) => g.motivo === motivo && g.tipo === "CANCELAMENTO")?._count._all ?? 0,
-    })).filter((m) => m.TRANCAMENTO + m.CANCELAMENTO > 0),
+    })).filter((m) => m.TRANCAMENTO + m.DESTRANCAMENTO + m.CANCELAMENTO > 0),
     porCurso: [...new Set(porCurso.map((g) => g.curso))]
       .map((curso) => ({
         curso,
         TRANCAMENTO: porCurso.find((g) => g.curso === curso && g.tipo === "TRANCAMENTO")?._count._all ?? 0,
+        DESTRANCAMENTO: porCurso.find((g) => g.curso === curso && g.tipo === "DESTRANCAMENTO")?._count._all ?? 0,
         CANCELAMENTO: porCurso.find((g) => g.curso === curso && g.tipo === "CANCELAMENTO")?._count._all ?? 0,
       }))
       .sort((a, b) => a.curso.localeCompare(b.curso, "pt-BR")),

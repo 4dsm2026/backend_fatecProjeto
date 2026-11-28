@@ -13,10 +13,10 @@ import { isStaff } from "../../hateoas";
  * (1º semestre), porque os dados acadêmicos do cadastro podem estar desatualizados.
  */
 
-export type TipoSolicitacao = "TRANCAMENTO" | "CANCELAMENTO";
+export type TipoSolicitacao = "TRANCAMENTO" | "DESTRANCAMENTO" | "CANCELAMENTO";
 export type StatusSolicitacao = "SOLICITADO" | "EM_ANALISE" | "PENDENTE_ALUNO" | "DEFERIDO" | "INDEFERIDO" | "CANCELADO";
 
-export const TIPO_VALUES: readonly TipoSolicitacao[] = ["TRANCAMENTO", "CANCELAMENTO"];
+export const TIPO_VALUES: readonly TipoSolicitacao[] = ["TRANCAMENTO", "DESTRANCAMENTO", "CANCELAMENTO"];
 export const STATUS_VALUES: readonly StatusSolicitacao[] = ["SOLICITADO", "EM_ANALISE", "PENDENTE_ALUNO", "DEFERIDO", "INDEFERIDO", "CANCELADO"];
 export const STATUS_FINAIS: readonly StatusSolicitacao[] = ["DEFERIDO", "INDEFERIDO", "CANCELADO"];
 export const STATUS_ABERTOS: readonly StatusSolicitacao[] = STATUS_VALUES.filter((s) => !STATUS_FINAIS.includes(s));
@@ -62,6 +62,7 @@ export const STATUS_LEGIVEL: Record<StatusSolicitacao, string> = {
 
 export const TIPO_LEGIVEL: Record<TipoSolicitacao, string> = {
   TRANCAMENTO: "Trancamento de matrícula",
+  DESTRANCAMENTO: "Destrancamento de matrícula",
   CANCELAMENTO: "Cancelamento de matrícula",
 };
 
@@ -71,7 +72,9 @@ export const SITUACOES = Object.values(SITUACAO);
 
 /** Situação depois de um pedido deferido. */
 export function situacaoAposDeferir(tipo: TipoSolicitacao): string {
-  return tipo === "TRANCAMENTO" ? SITUACAO.TRANCADA : SITUACAO.CANCELADA;
+  if (tipo === "TRANCAMENTO") return SITUACAO.TRANCADA;
+  if (tipo === "DESTRANCAMENTO") return SITUACAO.REGULAR;
+  return SITUACAO.CANCELADA;
 }
 
 export function situacaoNormalizada(s?: string | null): string {
@@ -157,6 +160,12 @@ export function avaliarPedido(
 
   if (situacao === SITUACAO.CANCELADA) {
     return { bloqueio: "A matrícula já está cancelada.", alertas };
+  }
+  if (tipo === "DESTRANCAMENTO") {
+    if (situacao !== SITUACAO.TRANCADA) {
+      return { bloqueio: "Somente matrículas trancadas podem solicitar destrancamento.", alertas };
+    }
+    return { bloqueio: null, alertas };
   }
   if (tipo === "TRANCAMENTO") {
     if (situacao === SITUACAO.TRANCADA) {
