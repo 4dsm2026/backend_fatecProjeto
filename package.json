@@ -12,6 +12,9 @@
     "lint": "eslint .",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --coverage",
+    "test:integration": "pnpm exec prisma generate && pnpm exec vitest run --config vitest.container.config.ts --coverage",
+    "test:all": "pnpm test:unit && pnpm test:integration",
     "test:watch": "vitest",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
@@ -20,7 +23,8 @@
     "prisma:seed": "prisma db seed",
     "seed": "node prisma/seed.js",
     "backfill:outros": "node scripts/backfill-outros-setor.js",
-    "backfill:protocolos": "dotenv -e .env -- node scripts/backfill-protocolos.js"
+    "backfill:protocolos": "dotenv -e .env -- node scripts/backfill-protocolos.js",
+    "backfill:setores": "dotenv -e .env -- tsx scripts/backfill-setores.ts"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.978.0",

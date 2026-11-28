@@ -67,6 +67,7 @@ async function buildUserPatch(data: UserUpdateDTO): Promise<Prisma.UsuarioUnchec
     tipoAcessibilidade: data.tipoAcessibilidade,
     observacoesAtendimento: data.observacoesAtendimento,
     notificacoesInApp: data.notificacoesInApp,
+    notificacoesEmail: data.notificacoesEmail,
   };
 
   if (data.senha) patch.senhaHash = await hashPassword(data.senha);
@@ -124,7 +125,7 @@ export async function createUser(
   return created;
 }
 
-export async function getUserById(
+export function getUserById(
   prisma: PrismaClient,
   id: string,
 ): Promise<(UserResponse & { deletadoEm: Date | null }) | null> {

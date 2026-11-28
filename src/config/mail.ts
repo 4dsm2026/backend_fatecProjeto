@@ -14,8 +14,8 @@ export interface MailDriver {
 
 // ---------- AWS SES ----------
 class SESMailDriver implements MailDriver {
-  private client: SESClient;
-  private from: string;
+  private readonly client: SESClient;
+  private readonly from: string;
 
   constructor(from: string) {
     this.from = from;
@@ -46,8 +46,8 @@ class SESMailDriver implements MailDriver {
 
 // ---------- Resend (fallback) ----------
 class ResendMailDriver implements MailDriver {
-  private from: string;
-  private resend: any;
+  private readonly from: string;
+  private readonly resend: any;
 
   constructor(from: string) {
     this.from = from;
@@ -55,12 +55,13 @@ class ResendMailDriver implements MailDriver {
   }
 
   async send({ to, subject, html }: SendMailOptions): Promise<void> {
-    await this.resend.emails.send({
+    const result = await this.resend.emails.send({
       from: this.from,
       to,
       subject,
       html,
     });
+    if (result.error) throw new Error(`Falha no serviço de e-mail: ${result.error.message}`);
   }
 }
 
