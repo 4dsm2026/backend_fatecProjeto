@@ -9,6 +9,7 @@
     "dev": "dotenv -e .env -- tsx watch src/server.ts",
     "build": "tsc -p .",
     "start": "node dist/server.js",
+    "wf": "dotenv -e .env -- tsx src/cli/wf.ts",
     "lint": "eslint .",
     "typecheck": "tsc -p . --noEmit",
     "test": "vitest run",

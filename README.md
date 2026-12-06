@@ -114,6 +114,32 @@ cd /opt/wf-fatec && sudo docker compose exec backend node prisma/seed.js --reset
 
 Não rode o seed completo (`pnpm prisma:seed`) num banco publicado: num banco novo ele cria o administrador com a senha desta tabela.
 
+## CLI de administração (`wf`)
+
+Para tarefas de suporte sem mexer no banco à mão. Toda ação fica na auditoria (`acao` começando com `cli.`), com o usuário do servidor que rodou o comando.
+
+```
+wf senha definir <email|RA> [--trocar-no-login]   senha nova, pedida sem aparecer na tela
+wf usuario desbloquear <email|RA>                 zera as tentativas de login erradas
+wf usuario ativar <email|RA>
+wf usuario desativar <email|RA>                   impede o login e encerra as sessões
+wf sessoes encerrar <email|RA>                    desconecta o usuário em todos os aparelhos
+wf sessoes encerrar todos [--sim]                 desconecta todo mundo
+wf ajuda
+```
+
+- **Senha:** segue a política do sistema (maiúscula, minúscula, número e símbolo). Contas da equipe precisam de pelo menos 12 caracteres. Definir a senha também desbloqueia a conta e encerra as sessões do usuário. Use `--trocar-no-login` ao passar uma senha provisória.
+- **Proteção:** não é possível desativar o último administrador ativo.
+- **Sessões:** encerrar uma sessão impede renovar o acesso; o acesso já emitido vale até expirar (poucos minutos).
+
+No servidor, o comando `wf` (do repositório de infra) roda a CLI dentro do container do backend:
+
+```bash
+ssh -t -i ~/.ssh/wf-aws ubuntu@<ip-do-servidor> wf senha definir admin@example.com
+```
+
+Localmente, use o banco do `.env`: `pnpm wf usuario desbloquear 123456789`.
+
 ## Variáveis de ambiente
 
 Validadas na inicialização por `src/env.ts`: se faltar uma obrigatória, a API não sobe e mostra qual é.
