@@ -130,7 +130,7 @@ model UsuarioSetor {
   setor   Setor          @relation(fields: [setorId], references: [id], onDelete: Cascade)
   papel   PapelCatalogo? @relation(fields: [papelId], references: [id])
 
-  @@unique([usuarioId, setorId, papelId])
+  @@unique([usuarioId, setorId])
   @@index([setorId])
   @@map("usuarios_setores")
 }
@@ -208,6 +208,7 @@ model Usuario {
 
   // Preferência do usuário: receber notificações in-app (badge + lista).
   notificacoesInApp             Boolean  @default(true)
+  notificacoesEmail             Boolean  @default(false)
 
   organizacao Organizacao? @relation(fields: [organizacaoId], references: [id])
 
@@ -755,8 +756,9 @@ model PesquisaResposta {
 
 /// Trancamento e cancelamento de matrícula. Funcionalidade em beta.
 enum TipoSolicitacaoMatricula {
-  TRANCAMENTO  // suspende o curso por um semestre letivo; a vaga é mantida
-  CANCELAMENTO // encerra o vínculo com o curso; definitivo
+  TRANCAMENTO    // suspende o curso por um semestre letivo; a vaga é mantida
+  DESTRANCAMENTO // requerimento à Secretaria para reativar matrícula trancada
+  CANCELAMENTO   // encerra o vínculo com o curso; definitivo
 }
 
 enum StatusSolicitacaoMatricula {

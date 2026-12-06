@@ -68,7 +68,9 @@ export async function eligibility(req: FastifyRequest, reply: FastifyReply) {
   return reply.send(
     toResource(situacao, {
       self: { href: `${ENROLLMENT_REQUESTS}/eligibility`, method: "GET" },
-      ...(situacao.podeTrancar || situacao.podeCancelar ? { create: { href: ENROLLMENT_REQUESTS, method: "POST" } } : {}),
+      ...(situacao.podeTrancar || situacao.podeDestrancar || situacao.podeCancelar
+        ? { create: { href: ENROLLMENT_REQUESTS, method: "POST" } }
+        : {}),
     }),
   );
 }

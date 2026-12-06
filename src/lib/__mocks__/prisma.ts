@@ -132,6 +132,7 @@ function buildMock() {
       findMany: vi.fn(),
       count: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn(),
     },
     pesquisaPergunta: {
@@ -174,7 +175,12 @@ function buildMock() {
       findMany: vi.fn(),
       count: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       groupBy: vi.fn(),
+    },
+    solicitacaoMatriculaHistorico: {
+      create: vi.fn(),
+      findMany: vi.fn(),
     },
     pesquisaResposta: {
       create: vi.fn(),
