@@ -159,7 +159,8 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
       .mockResolvedValueOnce(solicitacao("EM_ANALISE"))
       .mockResolvedValueOnce(solicitacao("DEFERIDO"));
     prismaMock.solicitacaoMatricula.count.mockResolvedValue(0);
-    prismaMock.solicitacaoMatricula.update.mockResolvedValue({ id: "sol_1" });
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
     prismaMock.usuario.update.mockResolvedValue({ id: ALUNO_ID });
     prismaMock.usuario.findMany.mockResolvedValue([{ id: ALUNO_ID }]);
     prismaMock.notificacao.createMany.mockResolvedValue({ count: 1 });
@@ -172,9 +173,9 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const data = prismaMock.solicitacaoMatricula.update.mock.calls[0][0].data;
+    const data = prismaMock.solicitacaoMatricula.updateMany.mock.calls[0][0].data;
     expect(data).toMatchObject({ status: "DEFERIDO", decididoPorId: STAFF_ID, orientacaoFatec: "Trancamento válido para 2026-2." });
-    expect(data.historico.create).toMatchObject({ de: "EM_ANALISE", para: "DEFERIDO" });
+    expect(prismaMock.solicitacaoMatriculaHistorico.create.mock.calls[0][0].data).toMatchObject({ de: "EM_ANALISE", para: "DEFERIDO" });
     expect(prismaMock.usuario.update.mock.calls[0][0]).toMatchObject({ where: { id: ALUNO_ID }, data: { situacaoAcademica: "Trancada" } });
     expect(prismaMock.notificacao.createMany.mock.calls[0][0].data[0].mensagem).toMatch(/Pedido deferido/);
   });
@@ -184,12 +185,28 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
       .mockResolvedValueOnce(solicitacao("SOLICITADO", { tipo: "CANCELAMENTO" }))
       .mockResolvedValueOnce(solicitacao("DEFERIDO", { tipo: "CANCELAMENTO" }));
     prismaMock.solicitacaoMatricula.count.mockResolvedValue(0);
-    prismaMock.solicitacaoMatricula.update.mockResolvedValue({ id: "sol_1" });
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
     prismaMock.usuario.update.mockResolvedValue({ id: ALUNO_ID });
 
     const res = await app.inject({ method: "POST", url: "/enrollment-requests/sol_1/status", headers: bearerAuth(staffToken), payload: { status: "DEFERIDO" } });
     expect(res.statusCode).toBe(200);
     expect(prismaMock.usuario.update.mock.calls[0][0].data).toEqual({ situacaoAcademica: "Cancelada" });
+  });
+
+  it("deferir destrancamento muda a situação de Trancada para Regular", async () => {
+    const trancada = { ...ALUNO, situacaoAcademica: "Trancada" };
+    prismaMock.solicitacaoMatricula.findUnique
+      .mockResolvedValueOnce(solicitacao("EM_ANALISE", { tipo: "DESTRANCAMENTO", usuario: trancada }))
+      .mockResolvedValueOnce(solicitacao("DEFERIDO", { tipo: "DESTRANCAMENTO", usuario: { ...ALUNO, situacaoAcademica: "Regular" } }));
+    prismaMock.solicitacaoMatricula.count.mockResolvedValue(1);
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
+    prismaMock.usuario.update.mockResolvedValue({ id: ALUNO_ID });
+
+    const res = await app.inject({ method: "POST", url: "/enrollment-requests/sol_1/status", headers: bearerAuth(staffToken), payload: { status: "DEFERIDO" } });
+    expect(res.statusCode).toBe(200);
+    expect(prismaMock.usuario.update.mock.calls[0][0].data).toEqual({ situacaoAcademica: "Regular" });
   });
 
   it("409 — não defere se o limite de trancamentos já foi atingido nesse meio-tempo", async () => {
@@ -206,7 +223,8 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
     const semMotivo = await app.inject({ method: "POST", url: "/enrollment-requests/sol_1/status", headers: bearerAuth(staffToken), payload: { status: "INDEFERIDO" } });
     expect(semMotivo.statusCode).toBe(400);
 
-    prismaMock.solicitacaoMatricula.update.mockResolvedValue({ id: "sol_1" });
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
     const indeferido = await app.inject({
       method: "POST",
       url: "/enrollment-requests/sol_1/status",
@@ -221,7 +239,8 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
     prismaMock.solicitacaoMatricula.findUnique
       .mockResolvedValueOnce(solicitacao("PENDENTE_ALUNO"))
       .mockResolvedValueOnce(solicitacao("EM_ANALISE"));
-    prismaMock.solicitacaoMatricula.update.mockResolvedValue({ id: "sol_1" });
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
     secretariaComMembros();
 
     const res = await app.inject({
@@ -231,7 +250,7 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
       payload: { justificativa: "Segue a declaração da empresa com o novo horário." },
     });
     expect(res.statusCode).toBe(200);
-    expect(prismaMock.solicitacaoMatricula.update.mock.calls[0][0].data).toMatchObject({ status: "EM_ANALISE", justificativa: "Segue a declaração da empresa com o novo horário." });
+    expect(prismaMock.solicitacaoMatricula.updateMany.mock.calls[0][0].data).toMatchObject({ status: "EM_ANALISE", justificativa: "Segue a declaração da empresa com o novo horário." });
 
     prismaMock.solicitacaoMatricula.findUnique.mockResolvedValueOnce(solicitacao("EM_ANALISE"));
     const semPendencia = await app.inject({ method: "POST", url: "/enrollment-requests/sol_1/replies", headers: bearerAuth(alunoToken), payload: { justificativa: "Mais uma coisa" } });
@@ -242,7 +261,8 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
     prismaMock.solicitacaoMatricula.findUnique
       .mockResolvedValueOnce(solicitacao("SOLICITADO"))
       .mockResolvedValueOnce(solicitacao("CANCELADO"));
-    prismaMock.solicitacaoMatricula.update.mockResolvedValue({ id: "sol_1" });
+    prismaMock.solicitacaoMatricula.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.solicitacaoMatriculaHistorico.create.mockResolvedValue({ id: "h_1" });
     secretariaComMembros();
 
     const res = await app.inject({ method: "POST", url: "/enrollment-requests/sol_1/status", headers: bearerAuth(alunoToken), payload: { status: "CANCELADO" } });
@@ -291,14 +311,14 @@ describe("/enrollment-requests — Trancamento e cancelamento (beta)", () => {
     expect(res.statusCode).toBe(200);
     const r = res.json();
     expect(r.totalEmAberto).toBe(3);
-    expect(r.deferidos).toEqual({ TRANCAMENTO: 3, CANCELAMENTO: 1 });
+    expect(r.deferidos).toEqual({ TRANCAMENTO: 3, DESTRANCAMENTO: 0, CANCELAMENTO: 1 });
     expect(r.porMotivo).toEqual([
-      { motivo: "TRABALHO_HORARIO", rotulo: "Trabalho ou horário", TRANCAMENTO: 3, CANCELAMENTO: 0 },
-      { motivo: "FINANCEIRO", rotulo: "Dificuldade financeira", TRANCAMENTO: 0, CANCELAMENTO: 1 },
+      { motivo: "TRABALHO_HORARIO", rotulo: "Trabalho ou horário", TRANCAMENTO: 3, DESTRANCAMENTO: 0, CANCELAMENTO: 0 },
+      { motivo: "FINANCEIRO", rotulo: "Dificuldade financeira", TRANCAMENTO: 0, DESTRANCAMENTO: 0, CANCELAMENTO: 1 },
     ]);
     expect(r.porCurso).toEqual([
-      { curso: "COMEX", TRANCAMENTO: 0, CANCELAMENTO: 1 },
-      { curso: "DSM", TRANCAMENTO: 3, CANCELAMENTO: 0 },
+      { curso: "COMEX", TRANCAMENTO: 0, DESTRANCAMENTO: 0, CANCELAMENTO: 1 },
+      { curso: "DSM", TRANCAMENTO: 3, DESTRANCAMENTO: 0, CANCELAMENTO: 0 },
     ]);
 
     const aluno = await app.inject({ method: "GET", url: "/enrollment-requests/summary", headers: bearerAuth(alunoToken) });

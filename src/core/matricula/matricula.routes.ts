@@ -64,9 +64,10 @@ export async function matriculaRoutes(app: FastifyInstance) {
     {
       schema: {
         tags: [TAG],
-        summary: "Pedir trancamento ou cancelamento (aluno)",
+        summary: "Pedir trancamento, destrancamento ou cancelamento (aluno)",
         description:
           `Um pedido em andamento por vez. Trancamento: até ${MAX_TRANCAMENTOS} deferidos, e não para matrícula já trancada. ` +
+          "Destrancamento: somente para matrícula trancada, mediante análise e deferimento da Secretaria. " +
           "Cancelamento é definitivo e exige `cienteDefinitivo: true`. `motivo` OUTRO exige `justificativa`.",
         security,
         body: {

@@ -23,6 +23,7 @@ import { papeisRoutes } from "./core/papeis/papeis.routes";
 import { usuarioSetorRoutes } from "./core/usuario-setor/usuarioSetor.routes";
 import { comunicacoesRoutes } from "./core/comunicacoes/comunicacoes.routes";
 import { notificationsRoutes } from "./core/notifications/notifications.routes";
+import { sendNotificationEmails } from "./core/notifications/notify";
 import { anexoRoutes } from "./core/anexos/anexos.routes";
 import { sugestoesRoutes } from "./core/sugestoes/sugestoes.routes";
 import { passeEscolarRoutes } from "./core/passe-escolar/passe-escolar.routes";
@@ -177,7 +178,6 @@ export async function buildApp() {
   // 🔌 WebSocket — autenticado por handshake no primeiro frame.
   // O cliente envia { type: "auth", token } logo após conectar, evitando
   // o JWT na query string (que vaza em logs de acesso/proxy).
-  // O token via ?token= ainda é aceito como fallback de compatibilidade.
   // ---------------------------------------------------------
   // Conexões por usuário (várias abas). Sem envio para todos: ver realtime/ws-hub.ts.
   const hub = new WsHub();
@@ -299,6 +299,7 @@ export async function buildApp() {
         },
       });
     }
+    await sendNotificationEmails(app.prisma, userIds, data.titulo ?? "Nova notificação", data.mensagem ?? "Você tem uma atualização no chamado.");
   });
 
   // Referência global usada por messages.service. É uma limitação conhecida da arquitetura:

@@ -35,6 +35,7 @@ const CAMPOS_OBRIGATORIOS_POR_SERVICO: Record<string, string[]> = {
   'secretaria-revisao-nota': ['disciplina', 'avaliacao', 'justificativa'],
   'secretaria-correcao-dados-siga': ['dadoAlterar', 'novoValor'],
   'secretaria-rematricula-fora-prazo': ['justificativa'],
+  'secretaria-trancamento-destrancamento': ['justificativa'],
   // Coordenação
   'coordenacao-duvida-matriz-curricular': ['tipoDemanda', 'justificativa'],
   'coordenacao-reuniao': ['tipoDemanda', 'justificativa'],
