@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `solicitacoes_matricula` MODIFY `tipo` ENUM('TRANCAMENTO', 'DESTRANCAMENTO', 'CANCELAMENTO') NOT NULL;

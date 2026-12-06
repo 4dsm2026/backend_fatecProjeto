@@ -115,7 +115,12 @@ async function dadosDoAluno(prisma: Ctx, usuarioId: string) {
   return { curso: cursoDoAluno(u ?? {}), turno: u?.turno?.trim() || null };
 }
 
-const ALUNOS_ATIVOS = { papel: "USUARIO" as const, ativo: true, deletadoEm: null };
+const ALUNOS_ATIVOS = {
+  papel: "USUARIO" as const,
+  ativo: true,
+  deletadoEm: null,
+  OR: [{ situacaoAcademica: null }, { situacaoAcademica: { not: "Cancelada" } }],
+};
 
 /** Alunos ativos por curso (o "curso cadastrado" de cada um). */
 export async function contarAlunosPorCurso(prisma: Ctx): Promise<Map<string, number>> {
@@ -261,8 +266,8 @@ export async function transitionPesquisa(prisma: Ctx, id: string, para: StatusPe
 
   const agora = new Date();
   const prazoVencido = !!atual.fechaEm && atual.fechaEm.getTime() <= agora.getTime();
-  await prisma.pesquisa.update({
-    where: { id },
+  const updated = await prisma.pesquisa.updateMany({
+    where: { id, status: de },
     data: {
       status: para,
       ...(para === "ABERTA" && de === "RASCUNHO" ? { abertaEm: agora } : {}),
@@ -270,8 +275,10 @@ export async function transitionPesquisa(prisma: Ctx, id: string, para: StatusPe
       ...(para === "ABERTA" && prazoVencido ? { fechaEm: null } : {}),
       encerradaEm: para === "ENCERRADA" ? agora : null,
     },
-    select: { id: true },
   });
+  if (updated.count !== 1) {
+    throw new ApiError("conflict", "Mudança de status não permitida", "O status desta pesquisa foi alterado simultaneamente.");
+  }
 
   await bestEffort(
     "auditoria-pesquisa-status",
@@ -322,7 +329,7 @@ export async function listPesquisas(prisma: Ctx, query: PesquisaListQuery, viewe
     prisma.pesquisaParticipacao.findMany({ where: { usuarioId: viewer.id }, select: { pesquisaId: true } }),
   ]);
   const respondidas = new Set(participacoes.map((p) => p.pesquisaId));
-  const items = abertas
+  const filtradas = abertas
     .filter((p) => cursoNoPublico(lerCursos(p.cursos), aluno.curso))
     .map((p) => {
       const { _count, ...resto } = p;
@@ -333,7 +340,10 @@ export async function listPesquisas(prisma: Ctx, query: PesquisaListQuery, viewe
         respondida: respondidas.has(p.id) as boolean | undefined,
       };
     });
-  return { total: items.length, page: 0, size: Math.max(items.length, query.size), items };
+  const size = Math.max(1, query.size);
+  const page = Math.max(0, query.page);
+  const items = filtradas.slice(page * size, (page + 1) * size);
+  return { total: filtradas.length, page, size, items };
 }
 
 export async function getPesquisa(prisma: Ctx, id: string, viewer: Viewer) {
